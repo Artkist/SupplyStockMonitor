@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>School Supplies Inventory</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: Arial, sans-serif; background: #f4f6f8; color: #222; }
+    header { background: #24476b; color: white; padding: 18px 22px; }
+    header h1 { margin: 0 0 5px; font-size: 22px; }
+    header p { margin: 0; font-size: 13px; color: #dce7f1; }
+    nav { display: flex; gap: 8px; flex-wrap: wrap; padding: 12px 20px; background: white; border-bottom: 1px solid #ddd; }
+    nav button, button { border: 0; border-radius: 4px; padding: 9px 13px; cursor: pointer; background: #e6edf4; color: #20364a; }
+    nav button.active, .primary { background: #24476b; color: white; }
+    main { max-width: 1100px; margin: 22px auto; padding: 0 16px; }
+    .page { display: none; }
+    .page.active { display: block; }
+    .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 18px; }
+    .card, .panel { background: white; border: 1px solid #e0e4e8; border-radius: 6px; padding: 16px; }
+    .card small { color: #687582; }
+    .number { font-size: 26px; font-weight: bold; margin-top: 8px; }
+    h2 { font-size: 19px; margin: 0 0 14px; }
+    .toolbar { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+    input, select { border: 1px solid #cbd2d9; border-radius: 4px; padding: 9px; font: inherit; min-width: 0; }
+    .toolbar input { flex: 1; min-width: 180px; }
+    table { border-collapse: collapse; width: 100%; background: white; font-size: 14px; }
+    th, td { padding: 10px; border-bottom: 1px solid #e5e8eb; text-align: left; }
+    th { background: #edf2f6; }
+    .table-wrap { overflow-x: auto; }
+    .actions { display: flex; gap: 5px; }
+    .danger { background: #f8e4e4; color: #922; }
+    .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
+    .field { display: flex; flex-direction: column; gap: 5px; }
+    .field label { font-size: 13px; color: #53606c; }
+    .form-actions { margin-top: 14px; display: flex; gap: 8px; }
+    .muted { color: #687582; font-size: 13px; }
+    .low { color: #a45a00; font-weight: bold; }
+    .message { margin: 10px 0; padding: 10px; border-radius: 4px; display: none; }
+    .message.error { display: block; background: #fdeaea; color: #8a2020; }
+    .message.success { display: block; background: #e8f5eb; color: #236332; }
+    @media (max-width: 600px) { header h1 { font-size: 19px; } th, td { padding: 8px; } }
+  </style>
+</head>
+<body>
+<header>
+  <h1>School Supplies Inventory</h1>
+  <p>Simple Inventory Monitoring System</p>
+</header>
+<nav>
+  <button class="active" data-page="dashboard">Dashboard</button>
+  <button data-page="inventory">Inventory</button>
+  <button data-page="transactions">Transactions</button>
+</nav>
+
+<main>
+  <div id="message" class="message"></div>
+
+  <section id="dashboard" class="page active">
+    <h2>Dashboard</h2>
+    <div class="cards">
+      <div class="card"><small>Item Types</small><div class="number" id="totalItems">0</div></div>
+      <div class="card"><small>Total Quantity</small><div class="number" id="totalQuantity">0</div></div>
+      <div class="card"><small>Low Stock Items</small><div class="number" id="lowStock">0</div></div>
+    </div>
+    <div class="panel">
+      <h2>Low Stock List</h2>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Item</th><th>Quantity</th><th>Reorder Level</th></tr></thead>
+        <tbody id="lowStockRows"><tr><td colspan="3">Loading...</td></tr></tbody>
+      </table></div>
+    </div>
+  </section>
+
+  <section id="inventory" class="page">
+    <h2>Inventory</h2>
+    <div class="toolbar">
+      <input id="searchInput" type="search" placeholder="Search item name or category">
+      <button class="primary" id="addButton">Add Item</button>
+    </div>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Item Name</th><th>Category</th><th>Quantity</th><th>Unit</th><th>Price</th><th>Reorder Level</th><th>Actions</th></tr></thead>
+      <tbody id="inventoryRows"><tr><td colspan="7">Loading...</td></tr></tbody>
+    </table></div>
+    <div class="panel" id="itemFormPanel" style="display:none; margin-top:16px;">
+      <h2 id="formTitle">Add Item</h2>
+      <form id="itemForm">
+        <input type="hidden" id="itemId">
+        <div class="form-grid">
+          <div class="field"><label for="itemName">Item Name</label><input id="itemName" required></div>
+          <div class="field"><label for="category">Category</label>
+            <select id="category"><option>Writing Materials</option><option>Paper Products</option><option>Filing Supplies</option><option>School Tools</option><option>Art Supplies</option><option>Office Supplies</option></select>
+          </div>
+          <div class="field"><label for="quantity">Quantity</label><input id="quantity" type="number" min="0" value="0" required></div>
+          <div class="field"><label for="unit">Unit</label><input id="unit" value="pcs" required></div>
+          <div class="field"><label for="price">Price</label><input id="price" type="number" min="0" step="0.01" value="0"></div>
+          <div class="field"><label for="reorderLevel">Reorder Level</label><input id="reorderLevel" type="number" min="0" value="5"></div>
+        </div>
+        <div class="form-actions"><button class="primary" type="submit">Save Item</button><button type="button" id="cancelButton">Cancel</button></div>
+      </form>
+    </div>
+    <div class="panel" id="stockPanel" style="display:none; margin-top:16px;">
+      <h2 id="stockTitle">Stock Adjustment</h2>
+      <p id="stockItemName" class="muted"></p>
+      <div class="form-grid">
+        <div class="field"><label for="stockType">Transaction Type</label><select id="stockType"><option value="IN">Stock In</option><option value="OUT">Stock Out</option></select></div>
+        <div class="field"><label for="stockAmount">Quantity</label><input id="stockAmount" type="number" min="1" value="1"></div>
+      </div>
+      <div class="form-actions"><button class="primary" id="saveStock">Save Transaction</button><button id="cancelStock">Cancel</button></div>
+    </div>
+  </section>
+
+  <section id="transactions" class="page">
+    <h2>Transaction History</h2>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Date</th><th>Item</th><th>Type</th><th>Quantity</th></tr></thead>
+      <tbody id="transactionRows"><tr><td colspan="4">Loading...</td></tr></tbody>
+    </table></div>
+  </section>
+  <p class="muted" style="margin-top:20px;">School project demo. Use sample data only.</p>
+</main>
+
+<script>
+  // Supabase connection settings for this project.
+  const SUPABASE_URL = "https://eipnmeodetqrbvkwqiao.supabase.co";
+  const SUPABASE_ANON_KEY = "sb_publishable_JjblhOVmPHBMajum6CqsJw_fs6yAkfY";
+  const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+  let inventory = [];
+  let selectedStockItem = null;
+
+  const $ = (id) => document.getElementById(id);
+  function showMessage(text, type = "success") {
+    const box = $("message");
+    box.textContent = text;
+    box.className = "message " + type;
+    window.setTimeout(() => { box.className = "message"; }, 3500);
+  }
+  function escapeHtml(value) {
+    return String(value ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
+  }
+  function peso(value) { return "₱" + Number(value || 0).toFixed(2); }
+
+  document.querySelectorAll("nav button").forEach(button => {
+    button.addEventListener("click", () => {
+      document.querySelectorAll("nav button").forEach(b => b.classList.remove("active"));
+      document.querySelectorAll(".page").forEach(p => p.classList.remove("active"));
+      button.classList.add("active");
+      $(button.dataset.page).classList.add("active");
+      if (button.dataset.page === "transactions") loadTransactions();
+    });
+  });
+
+  async function loadInventory() {
+    const { data, error } = await db.from("inventory").select("*").order("item_name");
+    if (error) return showMessage("Could not load inventory: " + error.message, "error");
+    inventory = data || [];
+    renderInventory();
+    renderDashboard();
+  }
+
+  function renderInventory() {
+    const term = $("searchInput").value.toLowerCase();
+    const rows = inventory.filter(item =>
+      (item.item_name || "").toLowerCase().includes(term) ||
+      (item.category || "").toLowerCase().includes(term)
+    );
+    $("inventoryRows").innerHTML = rows.length ? rows.map(item => `
+      <tr>
+        <td>${escapeHtml(item.item_name)}</td><td>${escapeHtml(item.category)}</td>
+        <td>${Number(item.quantity)}</td><td>${escapeHtml(item.unit)}</td>
+        <td>${peso(item.price)}</td><td>${Number(item.reorder_level)}</td>
+        <td><div class="actions">
+          <button data-edit="${item.id}">Edit</button>
+          <button data-stock="${item.id}">Stock</button>
+          <button class="danger" data-delete="${item.id}">Delete</button>
+        </div></td>
+      </tr>`).join("") : '<tr><td colspan="7">No items found.</td></tr>';
+  }
+
+  function renderDashboard() {
+    const total = inventory.reduce((sum, item) => sum + Number(item.quantity || 0), 0);
+    const low = inventory.filter(item => Number(item.quantity) <= Number(item.reorder_level));
+    $("totalItems").textContent = inventory.length;
+    $("totalQuantity").textContent = total;
+    $("lowStock").textContent = low.length;
+    $("lowStockRows").innerHTML = low.length ? low.map(item => `
+      <tr><td>${escapeHtml(item.item_name)}</td><td class="low">${Number(item.quantity)}</td><td>${Number(item.reorder_level)}</td></tr>
+    `).join("") : '<tr><td colspan="3">No low-stock items.</td></tr>';
+  }
+
+  function openItemForm(item = null) {
+    $("itemFormPanel").style.display = "block";
+    $("stockPanel").style.display = "none";
+    $("formTitle").textContent = item ? "Edit Item" : "Add Item";
+    $("itemId").value = item?.id || "";
+    $("itemName").value = item?.item_name || "";
+    $("category").value = item?.category || "Writing Materials";
+    $("quantity").value = item?.quantity ?? 0;
+    $("unit").value = item?.unit || "pcs";
+    $("price").value = item?.price ?? 0;
+    $("reorderLevel").value = item?.reorder_level ?? 5;
+    window.scrollTo({ top: document.body.scrollHeight, behavior: "smooth" });
+  }
+  function closeItemForm() { $("itemFormPanel").style.display = "none"; $("itemForm").reset(); }
+
+  $("addButton").addEventListener("click", () => openItemForm());
+  $("cancelButton").addEventListener("click", closeItemForm);
+  $("searchInput").addEventListener("input", renderInventory);
+
+  $("itemForm").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const id = $("itemId").value;
+    const record = {
+      item_name: $("itemName").value.trim(),
+      category: $("category").value,
+      quantity: Number($("quantity").value),
+      unit: $("unit").value.trim() || "pcs",
+      price: Number($("price").value || 0),
+      reorder_level: Number($("reorderLevel").value || 0)
+    };
+    const result = id
+      ? await db.from("inventory").update(record).eq("id", id)
+      : await db.from("inventory").insert(record);
+    if (result.error) return showMessage("Could not save item: " + result.error.message, "error");
+    closeItemForm();
+    showMessage("Item saved.");
+    await loadInventory();
+  });
+
+  $("inventoryRows").addEventListener("click", async (event) => {
+    const editId = event.target.dataset.edit;
+    const stockId = event.target.dataset.stock;
+    const deleteId = event.target.dataset.delete;
+    if (editId) {
+      const item = inventory.find(x => String(x.id) === editId);
+      if (item) openItemForm(item);
+    }
+    if (stockId) {
+      selectedStockItem = inventory.find(x => String(x.id) === stockId);
+      if (!selectedStockItem) return;
+      $("stockPanel").style.display = "block";
+      $("itemFormPanel").style.display = "none";
+      $("stockItemName").textContent = selectedStockItem.item_name + " — Current quantity: " + selectedStockItem.quantity;
+      window.scrollTo({ top: document.body.scrollHeight, behavior: "smooth" });
+    }
+    if (deleteId && confirm("Delete this item?")) {
+      const { error } = await db.from("inventory").delete().eq("id", deleteId);
+      if (error) return showMessage("Could not delete item: " + error.message, "error");
+      showMessage("Item deleted.");
+      await loadInventory();
+    }
+  });
+
+  $("cancelStock").addEventListener("click", () => { $("stockPanel").style.display = "none"; selectedStockItem = null; });
+  $("saveStock").addEventListener("click", async () => {
+    if (!selectedStockItem) return;
+    const type = $("stockType").value;
+    const amount = Number($("stockAmount").value);
+    if (!Number.isInteger(amount) || amount < 1) return showMessage("Enter a quantity of at least 1.", "error");
+    const current = Number(selectedStockItem.quantity);
+    if (type === "OUT" && amount > current) return showMessage("Not enough stock available.", "error");
+
+    const newQuantity = type === "IN" ? current + amount : current - amount;
+    const update = await db.from("inventory").update({ quantity: newQuantity }).eq("id", selectedStockItem.id);
+    if (update.error) return showMessage("Could not update stock: " + update.error.message, "error");
+
+    const log = await db.from("stock_transactions").insert({
+      item_id: selectedStockItem.id,
+      item_name: selectedStockItem.item_name,
+      transaction_type: type,
+      quantity: amount
+    });
+    if (log.error) return showMessage("Stock changed, but transaction log failed: " + log.error.message, "error");
+    $("stockPanel").style.display = "none";
+    selectedStockItem = null;
+    showMessage("Stock transaction saved.");
+    await loadInventory();
+  });
+
+  async function loadTransactions() {
+    const { data, error } = await db.from("stock_transactions").select("*").order("transaction_date", { ascending: false }).limit(100);
+    if (error) return showMessage("Could not load transactions: " + error.message, "error");
+    $("transactionRows").innerHTML = data?.length ? data.map(t => `
+      <tr><td>${new Date(t.transaction_date).toLocaleString()}</td><td>${escapeHtml(t.item_name)}</td>
+      <td>${t.transaction_type === "IN" ? "Stock In" : "Stock Out"}</td><td>${Number(t.quantity)}</td></tr>
+    `).join("") : '<tr><td colspan="4">No transactions yet.</td></tr>';
+  }
+
+  loadInventory();
+</script>
+</body>
+</html>
